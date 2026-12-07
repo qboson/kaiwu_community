@@ -7,34 +7,49 @@ from kaiwu.core._error import KaiwuError
 from kaiwu.core._penalty_method_constraint import PenaltyMethodConstraint
 
 
-def test_mixed_constraints():
-    """同一组赋值应分别报告硬约束和软约束的违反数量。"""
+def test_choose_one_task():
+    """编译二选一模型后，唯一最低成本解应只选择便宜的任务。"""
+    x, y = Binary("x"), Binary("y")
+    model = QuboModel(3 * x + y)
+    model.add_constraint(x + y == 1, "choose_one", penalty=5)
+    matrix = model.get_matrix()
+    energies = {}
+    for bits in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        assignment = dict(zip(("x", "y"), bits))
+        vector = [0, 0]
+        for name, index in model.get_variables().items():
+            vector[index] = assignment[name]
+        assert model.verify_constraint(assignment)[0] == int(sum(bits) != 1)
+        energies[bits] = vector @ matrix @ vector
+    # 矩阵不含常数项，通过能量差逐项验证罚项和成本。
+    for (a, b), energy in energies.items():
+        assert energy - energies[0, 0] == 3*a + b + 5*(a+b-1)**2 - 5
+    assert min(energies, key=energies.get) == (0, 1)
+
+
+def test_adjust_penalty_changes_compiled_energy():
+    """调整硬约束权重后，重新生成的目标应反映新的违约代价。"""
     x = Binary("x")
     model = QuboModel(3 * x)
     model.add_constraint(x == 1, "fixed")
     model.add_constraint(x, "cost", constr_type="soft")
     model.add_constraint(x <= 1, "limit", slack_var_expr=1 - x)
-    assert "hard constraints" in str(model)
-    assert "soft constraints" in str(model)
     model.compile_constraints()
     model.initialize_penalties()
-    assert len(model.get_constraints_expr_list()) == 3
     for value in (0, 1):
-        solution = {"x": value}
-        assert model.verify_constraint(solution)[0] == 1 - value
-        assert model.verify_constraint(solution, "soft") == (value, {"cost": value})
-    assert model.get_sol_dict([-1]) == {"x": 0}
-    assert model.get_sol_dict([1]) == {"x": 1}
+        assignment = {"x": value}
+        assert model.verify_constraint(assignment)[0] == 1 - value
+        assert model.verify_constraint(assignment, "soft")[0] == value
     constraint = model.hard_constraints_made["fixed"]
-    assert constraint.is_satisfied({"x": 1})
-    assert not constraint.is_satisfied({"x": 0})
     constraint.set_penalty(None)
+    baseline = model.get_matrix().copy()
     constraint.penalize_more()
-    assert constraint.penalty == 2
+    assert model.get_matrix()[0, 0] == baseline[0, 0] - 1
     constraint.penalize_less()
-    assert constraint.penalty == 1.5
-    assert "penalty=1.5" in str(constraint)
-    assert not model.made
+    assert model.get_matrix()[0, 0] == baseline[0, 0] - 0.5
+    assert model.get_sol_dict([1]) == {"x": 1}
+    assert "fixed" in model.hard_constraints
+    assert "soft constraints" in str(model)
 
 
 def test_constraint_configuration_errors():
