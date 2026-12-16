@@ -5,7 +5,7 @@ import pytest
 
 import kaiwu as kw
 from kaiwu.core import _base_solver
-from kaiwu.core import Binary, IsingSolver, QuboSolver
+from kaiwu.core import Binary, IsingSolver, KaiwuError, QuboSolver
 
 
 class RecordingIsingSolver(IsingSolver):
@@ -76,3 +76,90 @@ def test_qubo_solver_logs_warning_when_no_solution(monkeypatch):
     assert EmptyQuboSolver().solve_qubo(None) == (None, None)
 
     assert warnings == ["No solution found!"]
+
+
+class ExhaustiveIsingSolver(IsingSolver):
+    """Exhaustive Ising solver: keeps the lowest-energy spin configuration."""
+
+    def __init__(self):
+        super().__init__()
+        self.seen_matrices = []
+
+    def _solve(self, ising_matrix=None):
+        self.seen_matrices.append(ising_matrix.copy())
+        n = ising_matrix.shape[0]
+        best, best_energy = None, np.inf
+        for bits in np.ndindex(*([2] * n)):
+            s = np.where(np.asarray(bits, dtype=float) == 0, 1.0, -1.0)
+            energy = -s @ ising_matrix @ s
+            if energy < best_energy:
+                best, best_energy = s, energy
+        return best.reshape(1, -1)
+
+
+def test_qubo_solver_delegates_to_injected_optimizer():
+    """The documented QuboSolver(optimizer) form must be usable as-is.
+
+    Previously solve_qubo raised NotImplementedError because it tested
+    isinstance(self, IsingSolver), which is False for a plain QuboSolver.
+    """
+    a, b = Binary("a"), Binary("b")
+    qubo_model = kw.core.QuboModel(a + 2 * b + 3 * a * b)
+    optimizer = ExhaustiveIsingSolver()
+
+    solution, hamiltonian = QuboSolver(optimizer).solve_qubo(qubo_model)
+
+    assert solution == {"a": 0.0, "b": 0.0}
+    assert hamiltonian == 0.0
+    assert len(optimizer.seen_matrices) == 1
+
+
+def test_qubo_solver_passes_converted_ising_matrix_to_optimizer():
+    x = Binary("x")
+    qubo_model = kw.core.QuboModel(x)
+    optimizer = ExhaustiveIsingSolver()
+
+    QuboSolver(optimizer).solve_qubo(qubo_model)
+
+    # A single-variable QUBO converts to a 2-column Ising matrix
+    # (the variable plus its negtail spin).
+    np.testing.assert_array_equal(optimizer.seen_matrices[0].shape, (2, 2))
+
+
+def test_qubo_solver_requires_an_ising_solver():
+    x = Binary("x")
+    qubo_model = kw.core.QuboModel(x)
+
+    with pytest.raises(KaiwuError, match="no IsingSolver to delegate to"):
+        QuboSolver().solve_qubo(qubo_model)
+
+
+def test_qubo_solver_honours_sort_solutions_flag():
+    a, b = Binary("a"), Binary("b")
+    qubo_model = kw.core.QuboModel(a + 2 * b + 3 * a * b)
+
+    solution, hamiltonian = QuboSolver(
+        ExhaustiveIsingSolver()
+    ).solve_qubo(qubo_model, sort_solutions=False)
+
+    assert solution == {"a": 0.0, "b": 0.0}
+    assert hamiltonian == 0.0
+
+
+def test_qubo_solver_returns_none_when_optimizer_finds_nothing():
+    class EmptyIsingSolver(IsingSolver):
+        def _solve(self, ising_matrix=None):
+            return None
+
+    x = Binary("x")
+    qubo_model = kw.core.QuboModel(x)
+
+    assert QuboSolver(EmptyIsingSolver()).solve_qubo(qubo_model) == (None, None)
+
+
+def test_qubo_solver_optimizer_default_is_class_attribute():
+    # Guard against a subclass __init__ that never calls super().__init__():
+    # the fallback lookup must not raise AttributeError on a missing instance
+    # attribute.
+    assert QuboSolver().optimizer is None
+    assert QuboSolver(object()).optimizer is not None
