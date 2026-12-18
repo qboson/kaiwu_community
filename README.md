@@ -28,7 +28,11 @@ For more installation information, please refer to the [Installation Documentati
 ### Learning Resources
 
 * [Kaiwu SDK Help Center](https://kaiwu-community.readthedocs.io/zh-cn/latest/index.html) - View detailed documentation and learn QUBO modeling and solving
-* [Example Code](https://github.com/qboson/kaiwu_community/blob/main/example/) - Browse complete code examples
+* [Example Code](https://github.com/qboson/kaiwu_community/blob/main/example/) - Browse complete code examples:
+  * [TSP](https://github.com/qboson/kaiwu_community/blob/main/example/tsp_example.py)
+  * [Knapsack](https://github.com/qboson/kaiwu_community/blob/main/example/knapsack_example.py)
+  * [Graph Coloring](https://github.com/qboson/kaiwu_community/blob/main/example/graph_coloring_example.py)
+  * [Max-Cut](https://github.com/qboson/kaiwu_community/blob/main/example/max_cut_example.py)
 
 ### Getting Help
 
@@ -42,10 +46,10 @@ This example demonstrates how to solve the Traveling Salesman Problem using Kaiw
 
 * Build a TSP problem model using a distance matrix
 * Define QUBO objective function and constraints
-* Solve the model using built-in solvers
+* Solve the model with a custom solver built on the base classes
 * Validate the solution results
 
-For the complete TSP example code, please see [example/tsp_sdk_1_2_doc_example.py](https://github.com/qboson/kaiwu_community/blob/main/example/tsp_sdk_1_2_doc_example.py).
+For the complete TSP example code, please see [example/tsp_example.py](https://github.com/qboson/kaiwu_community/blob/main/example/tsp_example.py).
 
 For more detailed explanations, please refer to the [TSP Documentation](https://kaiwu-community.readthedocs.io/zh-cn/latest/source/getting_started/tsp.html).
 
@@ -73,27 +77,26 @@ Quickly extend functionality by inheriting base classes:
 
 
 ```python
-from kaiwu.core import IsingSolver, QuboSolver
+import numpy as np
 import kaiwu
 
-# Custom optimizer
-class CustomOptimizer(IsingSolver):
-    def solve(self, ising_matrix=None):
-        # Implement custom optimization logic
-        pass
-
-# Custom solver
-class CustomSolver(QuboSolver):
-    def solve_qubo(self, model):
-        # Implement custom solver logic
-        pass
+# Custom solver: inherit both base classes. QuboSolver converts the model to an
+# Ising matrix and restores the variable values, IsingSolver drives the search
+# through the _solve extension point.
+class CustomSolver(kaiwu.core.IsingSolver, kaiwu.core.QuboSolver):
+    def _solve(self, ising_matrix=None):
+        # Return a (num_solutions, num_spins) array of spin configurations.
+        # Here we just return the first configuration as a placeholder.
+        return np.ones((1, ising_matrix.shape[0]))
 
 # Modeling
-qubo_model = kaiwu.qubo.QuboModel()
-# Calling the custom component
-optimizer = CustomOptimizer()
-solver = CustomSolver(optimizer)
-result = solver.solve_qubo(qubo_model)
+x = kaiwu.core.ndarray((2,), "x", kaiwu.core.Binary)
+qubo_model = kaiwu.core.QuboModel()
+qubo_model.set_objective(-x[0] - 2 * x[1] + 3 * x[0] * x[1])
+
+# Solving
+solver = CustomSolver()
+sol_dict, energy = solver.solve_qubo(qubo_model)
 ```
 
 ➡️ For detailed contribution guidelines, please refer to the [Contributing Guide](https://github.com/qboson/kaiwu_community/blob/main/CONTRIBUTING.md).

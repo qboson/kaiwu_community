@@ -28,7 +28,11 @@ pip install kaiwu_community
 ### 学习资源
 
 * [Kaiwu SDK 帮助中心](https://kaiwu-community.readthedocs.io/zh-cn/latest/index.html) - 查看详细文档，学习 QUBO 建模和求解
-* [示例代码](https://github.com/qboson/kaiwu_community/blob/main/example/) - 查看完整代码示例
+* [示例代码](https://github.com/qboson/kaiwu_community/blob/main/example/) - 查看完整代码示例:
+  * [旅行商问题](https://github.com/qboson/kaiwu_community/blob/main/example/tsp_example.py)
+  * [背包问题](https://github.com/qboson/kaiwu_community/blob/main/example/knapsack_example.py)
+  * [图着色](https://github.com/qboson/kaiwu_community/blob/main/example/graph_coloring_example.py)
+  * [最大割](https://github.com/qboson/kaiwu_community/blob/main/example/max_cut_example.py)
 
 ### 获取帮助
 
@@ -42,10 +46,10 @@ pip install kaiwu_community
 
 * 使用距离矩阵构建 TSP 问题模型
 * 定义 QUBO 目标函数和约束条件
-* 使用内置求解器求解模型
+* 用基于基类自定义的求解器求解模型
 * 验证求解结果的有效性
 
-完整的 TSP 示例代码请查看 [example/tsp_sdk_1_2_doc_example.py](https://github.com/qboson/kaiwu_community/blob/main/example/tsp_sdk_1_2_doc_example.py)。
+完整的 TSP 示例代码请查看 [example/tsp_example.py](https://github.com/qboson/kaiwu_community/blob/main/example/tsp_example.py)。
 
 更多详细说明请参考 [TSP 帮助文档](https://kaiwu-community.readthedocs.io/zh-cn/latest/source/getting_started/tsp.html)。
 
@@ -72,27 +76,26 @@ Kaiwu SDK 适用于:
 通过继承基类快速扩展功能:
 
 ```python
-from kaiwu.core import IsingSolver, QuboSolver
+import numpy as np
 import kaiwu
 
-# Custom optimizer
-class CustomOptimizer(IsingSolver):
-    def solve(self, ising_matrix=None):
-        # Implement custom optimization logic
-        pass
+# 自定义求解器: 同时继承两个基类。
+# QuboSolver 负责把模型转换成 Ising 矩阵、再把解还原成变量取值字典,
+# IsingSolver 通过 _solve 扩展点驱动搜索过程。
+class CustomSolver(kaiwu.core.IsingSolver, kaiwu.core.QuboSolver):
+    def _solve(self, ising_matrix=None):
+        # 返回形状为 (解的数量, 自旋数) 的自旋配置数组。
+        # 这里只是占位, 直接返回全 1 配置。
+        return np.ones((1, ising_matrix.shape[0]))
 
-# Custom solver
-class CustomSolver(QuboSolver):
-    def solve_qubo(self, model):
-        # Implement custom solver logic
-        pass
+# 建模
+x = kaiwu.core.ndarray((2,), "x", kaiwu.core.Binary)
+qubo_model = kaiwu.core.QuboModel()
+qubo_model.set_objective(-x[0] - 2 * x[1] + 3 * x[0] * x[1])
 
-# Modeling
-qubo_model = kaiwu.qubo.QuboModel()
-# Calling the custom component
-optimizer = CustomOptimizer()
-solver = CustomSolver(optimizer)
-result = solver.solve_qubo(qubo_model)
+# 求解
+solver = CustomSolver()
+sol_dict, energy = solver.solve_qubo(qubo_model)
 ```
 
 ➡️ 详细贡献指南请参考 [Contributing Guide](https://github.com/qboson/kaiwu_community/blob/main/CONTRIBUTING.md)。
