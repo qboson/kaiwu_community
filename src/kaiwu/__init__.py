@@ -13,10 +13,13 @@ __path__ = pkgutil.extend_path(__path__, __name__)
 __version__ = "1.0.8"
 
 
-# 显式尝试加载 Enterprise 的扩展模块
+# 显式尝试加载子模块: 前两个是社区版本自带, 其余由 Enterprise 版提供.
+# 社区版新增模块请使用不与 Enterprise 重名的名字 (例如 solvers), 同名目录
+# 会覆盖 Enterprise 的同名扩展模块.
 _EXT_MODULES = [
     "core",
     "common",
+    "solvers",
     "cim",
     "classical",
     "hobo",
